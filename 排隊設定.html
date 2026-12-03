@@ -446,17 +446,21 @@
 
         .sticky-col {
             position: sticky;
+            left: 0;
             z-index: 5;
         }
         thead th.sticky-col {
             background: #f1f5f9;
             z-index: 15;
             top: 0;
+            left: 0;
         }
 
         /* Custom tooltip for the first column checkboxes */
         .checkbox-cell {
-            /* position: relative; removed to avoid overriding sticky-col */
+            text-align: center;
+            width: 36px;
+            min-width: 36px;
         }
         .checkbox-cell:hover::after {
             content: "勾選產生通知信";
@@ -474,6 +478,9 @@
             z-index: 9999;
             pointer-events: none;
             font-weight: normal;
+        }
+        .checkbox-cell.checkbox-disabled:hover::after {
+            content: "僅「進A排隊(流管版型)」可勾選產生通知信";
         }
         tbody td.sticky-col {
             background: #fff;
@@ -778,7 +785,15 @@
         <div class="container">
             <div class="header-row">
                 <h1>排隊設定</h1>
-                <button type="button" class="btn-refresh" id="btn-refresh">重新整理</button>
+                <div style="display:flex; gap: 0.5rem; align-items: center;">
+                    <button type="button" class="nav-link" id="btn-generate-mail" style="border:none; cursor:pointer;" disabled>
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path><polyline points="22,6 12,13 2,6"></polyline>
+                        </svg>
+                        發送通知信
+                    </button>
+                    <button type="button" class="btn-refresh" id="btn-refresh">重新整理</button>
+                </div>
             </div>
             <div class="search-grid">
                 <div class="form-group">
@@ -813,6 +828,7 @@
                 <table id="data-table">
                     <thead>
                         <tr>
+                            <th class="sticky-col checkbox-cell" title="勾選產生通知信"><input type="checkbox" id="selectAllRows" onclick="toggleAllRows(this)"></th>
                             <th>操作</th>
                             <th>售票時間</th>
                             <th>預排時間</th>
@@ -943,7 +959,7 @@
 
         async function loadData() {
             const tbody = document.getElementById('table-body');
-            tbody.innerHTML = '<tr><td colspan="11" style="text-align: center;">載入中...</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="12" style="text-align: center;">載入中...</td></tr>';
             
             try {
                 const [mainRes, queueRes] = await Promise.all([
@@ -993,7 +1009,7 @@
                 renderTable();
             } catch (err) {
                 console.error(err);
-                tbody.innerHTML = '<tr><td colspan="11" style="text-align: center; color: red;">載入失敗</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="12" style="text-align: center; color: red;">載入失敗</td></tr>';
             }
         }
 
@@ -1039,12 +1055,15 @@
         function renderTable() {
             const tbody = document.getElementById('table-body');
             tbody.innerHTML = '';
+            const selectAllEl = document.getElementById('selectAllRows');
+            if (selectAllEl) selectAllEl.checked = false;
             
             const includeHistory = document.getElementById('search-include-history').checked;
             const combinedMainEvents = includeHistory ? currentMainEvents.concat(historyMainData || []) : currentMainEvents;
 
             if (combinedMainEvents.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="11" style="text-align: center;">無需要排隊設定的活動資料</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="12" style="text-align: center;">無需要排隊設定的活動資料</td></tr>';
+                updateGenerateMailButtonState();
                 return;
             }
             
@@ -1103,13 +1122,20 @@
             window.lastRenderedEvents = filteredEvents;
 
             if (filteredEvents.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="11" style="text-align: center;">查無相符資料</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="12" style="text-align: center;">查無相符資料</td></tr>';
+                updateGenerateMailButtonState();
                 return;
             }
 
-            filteredEvents.forEach(item => {
+            filteredEvents.forEach((item, renderIdx) => {
                 const tr = document.createElement('tr');
+                const isFlowControl = (item.queueItem['排隊方式'] || '') === '進A排隊(流管版型)';
+                const cbCellClass = isFlowControl ? 'sticky-col checkbox-cell' : 'sticky-col checkbox-cell checkbox-disabled';
+                const cbTitle = isFlowControl ? '勾選產生通知信' : '僅「進A排隊(流管版型)」可勾選產生通知信';
                 tr.innerHTML = `
+                    <td class="${cbCellClass}" title="${cbTitle}">
+                        <input type="checkbox" class="row-checkbox" value="${renderIdx}" ${isFlowControl ? '' : 'disabled'}>
+                    </td>
                     <td><button class="btn-edit" onclick="openEditModal(${item.idx})">編輯</button></td>
                     <td>${item.saleTimeStr}</td>
                     <td>${formatTimeOnly(item.queueItem['預排時間'])}</td>
@@ -1124,6 +1150,7 @@
                 `;
                 tbody.appendChild(tr);
             });
+            updateGenerateMailButtonState();
         }
 
         
@@ -1340,6 +1367,222 @@
                 document.getElementById('f-queue-it-msg').value = '(1). 顯示文字：因線上人數眾多，已將您依序安排於等候區。請勿離開、重整畫面或另開分頁，以免喪失優先等待權益。\n(2). 排隊的畫面顯示：等候時間＋進度條';
                 document.getElementById('f-queue-it-rate').value = '每分鐘2000';
             }
+        });
+
+        function escapeMailHtml(str) {
+            if (str === undefined || str === null) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/\r?\n/g, '<br>');
+        }
+
+        function toBase64Utf8(str) {
+            return btoa(unescape(encodeURIComponent(str)));
+        }
+
+        function encodeRfc2047(str) {
+            return /[^\x20-\x7E]/.test(str) ? `=?utf-8?B?${toBase64Utf8(str)}?=` : `"${str}"`;
+        }
+
+        function formatOutlookRecipients(list) {
+            return list.map(r => r.name ? `"${r.name}" <${r.email}>` : r.email).join('; ');
+        }
+
+        function formatEmlRecipients(list) {
+            return list.map(r => r.name ? `${encodeRfc2047(r.name)} <${r.email}>` : r.email).join(', ');
+        }
+
+        function sendFlowControlQueueEmail(selectedItems) {
+            const toRecipients = [
+                { name: '數位應用開發Team-鄒易恆', email: 'yiheng_tsou@qware.com.tw' }
+            ];
+            const ccRecipients = [
+                { name: '安源_林怡君', email: 'anne_lin@qware.com.tw' },
+                { name: '陳俊良', email: 'alexchen@qware.com.tw' },
+                { name: '廖崇智', email: 'peter_liao@qware.com.tw' },
+                { name: '', email: 'ida_huang@qware.com.tw' },
+                { name: '安源_張家菁', email: 'dolly_chang@qware.com.tw' },
+                { name: '安源_李聿芸', email: 'amber_lee@qware.com.tw' },
+                { name: 'sylvia_wen', email: 'sylvia_wen@qware.com.tw' },
+                { name: '數位應用開發Team-謝正軒', email: 'mog_hsieh@qware.com.tw' }
+            ];
+
+            const saleTimes = [...new Set(selectedItems.map(item => item.saleTimeStr).filter(Boolean))];
+            const saleTimesText = saleTimes.join('、') || '';
+            const emailSubject = `${saleTimesText ? saleTimesText + ' ' : ''}售票活動流管排隊設定通知`;
+
+            const thStyle = 'background-color: #000000; color: #ffffff; border: 1px solid #000000; padding: 6px 8px; text-align: center; vertical-align: middle; font-weight: bold;';
+            const tdCenterStyle = 'border: 1px solid #000000; padding: 6px 8px; text-align: center; vertical-align: top; color: #000000;';
+            const tdLeftStyle = 'border: 1px solid #000000; padding: 6px 8px; text-align: left; vertical-align: top; color: #000000;';
+
+            const defaultQueueItMsg = '為確保進站使用者可順利購票，本站進行流量控管\n請勿重新整理頁面或關閉瀏覽器';
+
+            let dataRowsHtml = '';
+            selectedItems.forEach((item, idx) => {
+                const ev = item.event || {};
+                const q = item.queueItem || {};
+
+                const eventName = ev['活動名稱'] || '';
+                const sessionName = eventName;
+                const programCode = ev['A節目代碼/E活動分類'] || '';
+                const sessionCode = (q['場次代碼'] || '').replace(/[、,，]/g, '\n');
+
+                const rawReminder = (q['預排網頁提醒文字'] || '').trim();
+                const dPreQueue = (!rawReminder || rawReminder === 'X') ? 'X(與A同時)' : rawReminder;
+
+                const dButtonOpenTime = item.saleTimeStr || '';
+                const preQueueTime = formatTimeOnly(q['預排時間']);
+                let waitingRoomOpenTime = item.saleTimeStr || '';
+                if (preQueueTime && item.saleTimeStr) {
+                    const datePart = item.saleTimeStr.split(' ')[0];
+                    waitingRoomOpenTime = `${datePart} ${preQueueTime}`;
+                }
+
+                const waitingRoomFlow = 'D系統節目介紹頁→流管排隊頁→A票區選擇頁→A系統購物車';
+
+                const rawQueueItMsg = (q['Queue-itUI或文字訊息'] || '').trim() || defaultQueueItMsg;
+                const queueItMsg = rawQueueItMsg.startsWith('【流管排隊版型】')
+                    ? rawQueueItMsg
+                    : `【流管排隊版型】\n${rawQueueItMsg}`;
+
+                const queueItRate = q['Queue-it每分鐘放入'] || '';
+                const aSystemFlowControl = ev['機台流管'] || '';
+
+                dataRowsHtml += `
+                    <tr>
+                        <td style="${tdCenterStyle}">${idx + 1}</td>
+                        <td style="${tdLeftStyle}">${escapeMailHtml(eventName)}</td>
+                        <td style="${tdLeftStyle}">${escapeMailHtml(sessionName)}</td>
+                        <td style="${tdCenterStyle}">${escapeMailHtml(programCode)}</td>
+                        <td style="${tdCenterStyle}">${escapeMailHtml(sessionCode)}</td>
+                        <td style="${tdCenterStyle}">${escapeMailHtml(dPreQueue)}</td>
+                        <td style="${tdCenterStyle} white-space: nowrap;">${escapeMailHtml(dButtonOpenTime)}</td>
+                        <td style="${tdCenterStyle} white-space: nowrap;">${escapeMailHtml(waitingRoomOpenTime)}</td>
+                        <td style="${tdCenterStyle}">${escapeMailHtml(waitingRoomFlow)}</td>
+                        <td style="${tdCenterStyle}">${escapeMailHtml(queueItMsg)}</td>
+                        <td style="${tdCenterStyle} white-space: nowrap;">${escapeMailHtml(queueItRate)}</td>
+                        <td style="${tdCenterStyle}">${escapeMailHtml(aSystemFlowControl)}</td>
+                    </tr>
+                `;
+            });
+
+            const tableHtml = `
+                <table style="border-collapse: collapse; width: 100%; font-family: '微軟正黑體', 'Microsoft JhengHei', Arial, sans-serif; font-size: 13px;">
+                    <thead>
+                        <tr>
+                            <th style="${thStyle}">等候室<br>編號</th>
+                            <th style="${thStyle}">活動名稱</th>
+                            <th style="${thStyle}">場次名稱</th>
+                            <th style="${thStyle}">節目代碼</th>
+                            <th style="${thStyle}">場次代碼</th>
+                            <th style="${thStyle}">D系統<br>是否為預排</th>
+                            <th style="${thStyle}">D系統按鈕<br>開賣時間</th>
+                            <th style="${thStyle}">等候室<br>開啟時間</th>
+                            <th style="${thStyle}">等候室出現流程</th>
+                            <th style="${thStyle}">Queue-it文字訊息</th>
+                            <th style="${thStyle}">Queue-it每分鐘放入</th>
+                            <th style="${thStyle}">A系統<br>流管</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${dataRowsHtml}
+                    </tbody>
+                </table>
+            `;
+
+            const mailHtmlBody = `
+                <div style="font-family: '微軟正黑體', 'Microsoft JhengHei', Arial, sans-serif; font-size: 14px; color: #000000; line-height: 1.6;">
+                    <p style="margin: 0 0 16px 0;">家銘好：</p>
+                    <p style="margin: 0 0 8px 0;">${escapeMailHtml(saleTimesText)}售票活動，需使用流管排隊，提供資料如下，在麻煩設定，謝謝</p>
+                    ${tableHtml}
+                    <p style="margin: 16px 0 0 0;">在麻煩設定，謝謝</p>
+                </div>
+            `;
+
+            try {
+                const outlookApp = new window.ActiveXObject("Outlook.Application");
+                const mailItem = outlookApp.CreateItem(0);
+                mailItem.To = formatOutlookRecipients(toRecipients);
+                mailItem.CC = formatOutlookRecipients(ccRecipients);
+                mailItem.Subject = emailSubject;
+                mailItem.HTMLBody = mailHtmlBody;
+                mailItem.Display();
+            } catch (err) {
+                const emlSubject = `=?utf-8?B?${toBase64Utf8(emailSubject)}?=`;
+                const emlContent = [
+                    `To: ${formatEmlRecipients(toRecipients)}`,
+                    `Cc: ${formatEmlRecipients(ccRecipients)}`,
+                    `Subject: ${emlSubject}`,
+                    `X-Unsent: 1`,
+                    `MIME-Version: 1.0`,
+                    `Content-Type: text/html; charset=utf-8`,
+                    `Content-Transfer-Encoding: 8bit`,
+                    ``,
+                    `<html><head><meta charset="UTF-8"></head><body>${mailHtmlBody}</body></html>`
+                ].join('\r\n');
+
+                const blob = new Blob([emlContent], { type: 'message/rfc822' });
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+
+                const today = new Date();
+                const yyyy = today.getFullYear();
+                const mm = String(today.getMonth() + 1).padStart(2, '0');
+                const dd = String(today.getDate()).padStart(2, '0');
+                a.download = `流管排隊設定通知_${yyyy}${mm}${dd}.eml`;
+
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                window.URL.revokeObjectURL(url);
+            }
+        }
+
+        function toggleAllRows(source) {
+            const checkboxes = document.querySelectorAll('.row-checkbox:not(:disabled)');
+            checkboxes.forEach(cb => cb.checked = source.checked);
+            updateGenerateMailButtonState();
+        }
+
+        function updateGenerateMailButtonState() {
+            const checkedCount = document.querySelectorAll('.row-checkbox:checked').length;
+            const btnGenerateMail = document.getElementById('btn-generate-mail');
+            if (btnGenerateMail) {
+                btnGenerateMail.disabled = checkedCount === 0;
+            }
+        }
+
+        document.getElementById('table-body').addEventListener('change', function(e) {
+            if (e.target.classList.contains('row-checkbox')) {
+                updateGenerateMailButtonState();
+                const allEnabledCb = document.querySelectorAll('.row-checkbox:not(:disabled)');
+                const allChecked = document.querySelectorAll('.row-checkbox:not(:disabled):checked');
+                const selectAllEl = document.getElementById('selectAllRows');
+                if (selectAllEl) {
+                    selectAllEl.checked = allEnabledCb.length > 0 && allEnabledCb.length === allChecked.length;
+                }
+            }
+        });
+
+        document.getElementById('btn-generate-mail').addEventListener('click', function() {
+            const checkedBoxes = document.querySelectorAll('.row-checkbox:checked');
+            if (checkedBoxes.length === 0) return;
+
+            const selectedItems = Array.from(checkedBoxes)
+                .map(cb => window.lastRenderedEvents[cb.value])
+                .filter(Boolean);
+
+            const invalidItems = selectedItems.filter(item => (item.queueItem['排隊方式'] || '') !== '進A排隊(流管版型)');
+            if (invalidItems.length > 0) {
+                alert('僅支援排隊方式為「進A排隊(流管版型)」的活動發送此通知信！');
+                return;
+            }
+
+            sendFlowControlQueueEmail(selectedItems);
         });
 
         document.getElementById('btn-refresh').addEventListener('click', loadData);
