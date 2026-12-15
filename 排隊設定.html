@@ -824,6 +824,7 @@
                 </div>
             </div>
             
+            <div id="result-count" style="margin: 0.5rem 0 0.75rem; font-size: 0.95rem; font-weight: 600; color: #475569;">共 0 筆</div>
             <div class="table-wrapper">
                 <table id="data-table">
                     <thead>
@@ -1009,6 +1010,7 @@
                 renderTable();
             } catch (err) {
                 console.error(err);
+                setResultCount(0);
                 tbody.innerHTML = '<tr><td colspan="12" style="text-align: center; color: red;">載入失敗</td></tr>';
             }
         }
@@ -1052,6 +1054,11 @@
             renderTable();
         });
 
+        function setResultCount(n) {
+            const el = document.getElementById('result-count');
+            if (el) el.textContent = `共 ${n} 筆`;
+        }
+
         function renderTable() {
             const tbody = document.getElementById('table-body');
             tbody.innerHTML = '';
@@ -1062,6 +1069,7 @@
             const combinedMainEvents = includeHistory ? currentMainEvents.concat(historyMainData || []) : currentMainEvents;
 
             if (combinedMainEvents.length === 0) {
+                setResultCount(0);
                 tbody.innerHTML = '<tr><td colspan="12" style="text-align: center;">無需要排隊設定的活動資料</td></tr>';
                 updateGenerateMailButtonState();
                 return;
@@ -1120,6 +1128,7 @@
                 return a.saleDateObj - b.saleDateObj;
             });
             window.lastRenderedEvents = filteredEvents;
+            setResultCount(filteredEvents.length);
 
             if (filteredEvents.length === 0) {
                 tbody.innerHTML = '<tr><td colspan="12" style="text-align: center;">查無相符資料</td></tr>';
