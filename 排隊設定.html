@@ -947,6 +947,7 @@
 
         function formatTimeOnly(timeStr) {
             if (!timeStr) return '';
+            timeStr = String(timeStr);
             if (timeStr.includes('T')) {
                 const d = new Date(timeStr);
                 if (!isNaN(d.getTime())) {
@@ -1171,7 +1172,7 @@
 
             let dataRows = '';
             const esc = (str) => {
-                if (!str) return '';
+                if (str === null || str === undefined) return '';
                 return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br style="mso-data-placement:same-cell;">');
             };
 
@@ -1182,7 +1183,7 @@
                         <td style="border: .5pt solid windowtext;">${esc(formatTimeOnly(item.queueItem['預排時間']))}</td>
                         <td style="border: .5pt solid windowtext;">${esc(item.event['活動名稱'])}</td>
                         <td style="border: .5pt solid windowtext;">${esc(item.event['A節目代碼/E活動分類'])}</td>
-                        <td style="border: .5pt solid windowtext;">${esc((item.queueItem['場次代碼'] || '').replace(/[、,，]/g, '\n'))}</td>
+                        <td style="border: .5pt solid windowtext;">${esc(String(item.queueItem['場次代碼'] ?? '').replace(/[、,，]/g, '\n'))}</td>
                         <td style="border: .5pt solid windowtext;">${esc(item.queueItem['排隊方式'])}</td>
                         <td style="border: .5pt solid windowtext;">${esc(item.queueItem['預排網頁提醒文字'])}</td>
                         <td style="border: .5pt solid windowtext;">${esc(item.queueItem['Queue-itUI或文字訊息'])}</td>
@@ -1232,7 +1233,7 @@
             document.body.appendChild(a);
             a.click();
             document.body.removeChild(a);
-            window.URL.revokeObjectURL(url);
+            setTimeout(() => window.URL.revokeObjectURL(url), 1000);
         });
 
         window.openEditModal = function(idx) {
