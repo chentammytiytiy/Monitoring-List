@@ -1423,7 +1423,10 @@
 
             const saleTimes = [...new Set(selectedItems.map(item => item.saleTimeStr).filter(Boolean))];
             const saleTimesText = saleTimes.join('、') || '';
-            const emailSubject = `${saleTimesText ? saleTimesText + ' ' : ''}售票活動流管排隊設定通知`;
+            const emailSubject = selectedItems
+                .map(item => `${(item.event && item.event['活動名稱']) || ''}排隊設定資料提供_${item.saleTimeStr || ''}銷售`)
+                .filter((v, i, arr) => arr.indexOf(v) === i)
+                .join('、');
 
             const thStyle = 'background-color: #000000; color: #ffffff; border: 1px solid #000000; padding: 6px 8px; text-align: center; vertical-align: middle; font-weight: bold;';
             const tdCenterStyle = 'border: 1px solid #000000; padding: 6px 8px; text-align: center; vertical-align: top; color: #000000;';
