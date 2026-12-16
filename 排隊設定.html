@@ -1438,7 +1438,7 @@
                 const eventName = ev['活動名稱'] || '';
                 const sessionName = eventName;
                 const programCode = ev['A節目代碼/E活動分類'] || '';
-                const sessionCode = (q['場次代碼'] || '').replace(/[、,，]/g, '\n');
+                const sessionCode = String(q['場次代碼'] ?? '').replace(/[、,，]/g, '\n');
 
                 const rawReminder = (q['預排網頁提醒文字'] || '').trim();
                 const dPreQueue = (!rawReminder || rawReminder === 'X') ? 'X(與A同時)' : rawReminder;
@@ -1459,7 +1459,7 @@
                     : `【流管排隊版型】\n${rawQueueItMsg}`;
 
                 const queueItRate = q['Queue-it每分鐘放入'] || '';
-                const aSystemFlowControl = ev['機台流管'] || '';
+                const aSystemFlowControl = '15000';
 
                 dataRowsHtml += `
                     <tr>
